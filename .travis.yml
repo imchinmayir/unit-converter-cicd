@@ -1,0 +1,64 @@
+language: python
+python:
+  - "3.11"
+
+cache: pip
+
+stages:
+  - name: build-and-test
+  - name: build-and-push
+    if: branch = main AND type != pull_request
+
+jobs:
+  include:
+    - stage: build-and-test
+      name: "Unit Tests (pytest)"
+      install:
+        - pip install --upgrade pip
+        - pip install -r requirements.txt
+      script:
+        - mkdir -p test-results
+        - pytest --junitxml=test-results/junit.xml -v
+
+    - stage: build-and-push
+      name: "Docker Build, Smoke Test, and Push"
+      services:
+        - docker
+      install: skip
+      script:
+        - |
+          if [ -z "${DOCKERHUB_USERNAME:-}" ] || [ -z "${DOCKERHUB_PASSWORD:-}" ]; then
+            echo "ERROR: Missing DOCKERHUB_USERNAME or DOCKERHUB_PASSWORD environment variable."
+            echo "Add both in Travis CI -> More Options -> Settings -> Environment Variables."
+            echo "Use a Docker Hub Read & Write Access Token as DOCKERHUB_PASSWORD."
+            exit 1
+          fi
+          echo "Docker Hub credentials found for user: $DOCKERHUB_USERNAME"
+        - |
+          docker build \
+            -t "$DOCKERHUB_USERNAME/unit-converter-app:latest" \
+            -t "$DOCKERHUB_USERNAME/unit-converter-app:$TRAVIS_COMMIT" \
+            .
+        - |
+          docker run -d --name converter-smoke -p 8080:8080 "$DOCKERHUB_USERNAME/unit-converter-app:$TRAVIS_COMMIT"
+          PASSED=0
+          for i in $(seq 1 15); do
+            if curl -sf http://127.0.0.1:8080/health; then
+              echo ""
+              echo "Smoke test passed!"
+              PASSED=1
+              break
+            fi
+            echo "Waiting for container to be ready ($i/15)..."
+            sleep 1
+          done
+          if [ "$PASSED" -ne 1 ]; then
+            echo "Smoke test failed! Container logs:"
+            docker logs converter-smoke
+            docker rm -f converter-smoke >/dev/null 2>&1 || true
+            exit 1
+          fi
+          docker rm -f converter-smoke >/dev/null 2>&1 || true
+        - echo "$DOCKERHUB_PASSWORD" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+        - docker push "$DOCKERHUB_USERNAME/unit-converter-app:latest"
+        - docker push "$DOCKERHUB_USERNAME/unit-converter-app:$TRAVIS_COMMIT"

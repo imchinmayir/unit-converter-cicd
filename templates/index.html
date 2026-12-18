@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unit Converter | CI/CD Demo</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      color: #f8fafc;
+    }
+
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 28px 30px;
+      width: 380px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.65rem;
+      text-align: center;
+    }
+
+    .subtitle {
+      margin: 0 0 22px;
+      font-size: 0.9rem;
+      color: #94a3b8;
+      text-align: center;
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 11px 12px;
+      margin-bottom: 16px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 1rem;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    button {
+      padding: 11px;
+      font-size: 0.98rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: #38bdf8;
+      color: #0f172a;
+    }
+
+    .btn-primary:hover {
+      background: #7dd3fc;
+    }
+
+    .btn-secondary {
+      background: #334155;
+      color: #f8fafc;
+    }
+
+    .btn-secondary:hover {
+      background: #475569;
+    }
+
+    .result-box {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+      min-height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #38bdf8;
+    }
+
+    .result-box.error {
+      color: #f87171;
+      border-color: #7f1d1d;
+    }
+
+    .count {
+      margin-top: 12px;
+      text-align: center;
+      font-size: 0.85rem;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Unit Converter</h1>
+    <p class="subtitle">Flask + Docker + Travis CI Demo</p>
+
+    <label for="value-input">Enter Value</label>
+    <input id="value-input" type="number" step="any" placeholder="e.g. 100" />
+
+    <label for="type-select">Conversion Type</label>
+    <select id="type-select">
+      <option value="c_to_f">Celsius (°C) to Fahrenheit (°F)</option>
+      <option value="f_to_c">Fahrenheit (°F) to Celsius (°C)</option>
+      <option value="km_to_miles">Kilometers (km) to Miles</option>
+      <option value="miles_to_km">Miles to Kilometers (km)</option>
+    </select>
+
+    <div class="actions">
+      <button class="btn-primary" id="convert-btn">Convert</button>
+      <button class="btn-secondary" id="clear-btn">Clear</button>
+    </div>
+
+    <div class="result-box" id="result-box">Result will appear here</div>
+    <div class="count">Conversions this session: <span id="conv-count">0</span></div>
+  </main>
+
+  <script>
+    const valueInput = document.getElementById("value-input");
+    const typeSelect = document.getElementById("type-select");
+    const convertBtn = document.getElementById("convert-btn");
+    const clearBtn = document.getElementById("clear-btn");
+    const resultBox = document.getElementById("result-box");
+    const convCountEl = document.getElementById("conv-count");
+    let count = 0;
+
+    convertBtn.addEventListener("click", async () => {
+      const value = valueInput.value;
+      const type = typeSelect.value;
+
+      const res = await fetch("/api/convert", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value, type })
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        resultBox.classList.remove("error");
+        resultBox.textContent = `${data.result} ${data.unit}`;
+        count += 1;
+        convCountEl.textContent = count;
+      } else {
+        resultBox.classList.add("error");
+        resultBox.textContent = data.error || "Invalid input";
+      }
+    });
+
+    clearBtn.addEventListener("click", () => {
+      valueInput.value = "";
+      resultBox.classList.remove("error");
+      resultBox.textContent = "Result will appear here";
+    });
+  </script>
+</body>
+</html>

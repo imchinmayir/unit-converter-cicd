@@ -1,0 +1,12 @@
+.git
+.gitignore
+.travis.yml
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+test-results
+tests
+README.md
+.vscode
