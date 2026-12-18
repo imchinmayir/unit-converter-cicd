@@ -1,0 +1,105 @@
+version: 2.1
+
+jobs:
+  build-and-test:
+    docker:
+      - image: cimg/python:3.11
+    steps:
+      - checkout
+
+      - restore_cache:
+          keys:
+            - pip-deps-v1-{{ checksum "requirements.txt" }}
+            - pip-deps-v1-
+
+      - run:
+          name: Install dependencies
+          command: |
+            python -m venv .venv
+            .venv/bin/pip install --upgrade pip
+            .venv/bin/pip install -r requirements.txt
+
+      - save_cache:
+          key: pip-deps-v1-{{ checksum "requirements.txt" }}
+          paths:
+            - .venv
+
+      - run:
+          name: Run unit tests and save JUnit XML
+          command: |
+            mkdir -p test-results
+            .venv/bin/pytest --junitxml=test-results/junit.xml -v
+
+      - store_test_results:
+          path: test-results
+
+      - store_artifacts:
+          path: test-results
+          destination: test-results
+
+  build-and-push:
+    docker:
+      - image: cimg/python:3.11
+    steps:
+      - checkout
+
+      - run:
+          name: Verify Docker Hub credentials exist
+          command: |
+            if [ -z "${DOCKERHUB_USERNAME:-}" ] || [ -z "${DOCKERHUB_PASSWORD:-}" ]; then
+              echo "ERROR: Missing DOCKERHUB_USERNAME or DOCKERHUB_PASSWORD environment variable."
+              echo "Add both in CircleCI -> Project Settings -> Environment Variables."
+              echo "Use a Docker Hub Read & Write Access Token as DOCKERHUB_PASSWORD."
+              exit 1
+            fi
+            echo "Docker Hub credentials found for user: $DOCKERHUB_USERNAME"
+
+      - setup_remote_docker
+
+      - run:
+          name: Build Docker image
+          command: |
+            docker build \
+              -t "$DOCKERHUB_USERNAME/unit-converter-app:latest" \
+              -t "$DOCKERHUB_USERNAME/unit-converter-app:$CIRCLE_SHA1" \
+              .
+
+      - run:
+          name: Smoke test container /health endpoint
+          command: |
+            docker run -d --name converter-smoke -p 8080:8080 "$DOCKERHUB_USERNAME/unit-converter-app:$CIRCLE_SHA1"
+            PASSED=0
+            for i in $(seq 1 15); do
+              if docker exec converter-smoke python -c "import urllib.request; body = urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2).read().decode(); print(body); assert '\"ok\"' in body"; then
+                echo "Smoke test passed!"
+                PASSED=1
+                break
+              fi
+              echo "Waiting for container to be ready ($i/15)..."
+              sleep 1
+            done
+            if [ "$PASSED" -ne 1 ]; then
+              echo "Smoke test failed! Container logs:"
+              docker logs converter-smoke
+              docker rm -f converter-smoke >/dev/null 2>&1 || true
+              exit 1
+            fi
+            docker rm -f converter-smoke >/dev/null 2>&1 || true
+
+      - run:
+          name: Login and push Docker image to Docker Hub
+          command: |
+            echo "$DOCKERHUB_PASSWORD" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+            docker push "$DOCKERHUB_USERNAME/unit-converter-app:latest"
+            docker push "$DOCKERHUB_USERNAME/unit-converter-app:$CIRCLE_SHA1"
+
+workflows:
+  ci-cd-pipeline:
+    jobs:
+      - build-and-test
+      - build-and-push:
+          requires:
+            - build-and-test
+          filters:
+            branches:
+              only: main
