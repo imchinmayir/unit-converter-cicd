@@ -1,6 +1,8 @@
 .git
 .gitignore
+.github
 .travis.yml
+.harness
 .venv
 venv
 __pycache__
